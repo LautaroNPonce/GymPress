@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GymPress — Registro de entrenamiento</title>
+<meta name="theme-color" content="#101214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1>Gym<small>Press</small></h1>
+  <div class="spacer"></div>
+  <button class="btn small" id="btnInstall" hidden>⬇ Instalar app</button>
+  <button class="iconbtn" id="btnMenu" title="Menú" aria-label="Menú">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+  </button>
+  <input type="file" id="fileImport" accept="application/json" hidden>
+</header>
+
+<main>
+  <section class="view" id="view-home"></section>
+  <section class="view" id="view-train"></section>
+  <section class="view" id="view-exercises"></section>
+  <section class="view" id="view-routines"></section>
+  <section class="view" id="view-progress"></section>
+</main>
+
+<nav class="nav" aria-label="Navegación principal">
+  <button data-view="home">
+    <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5.5 9.5V21h5v-6h3v6h5V9.5"/></svg>
+    Inicio
+  </button>
+  <button data-view="train">
+    <svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M4 9v6M2 10v4M17.5 6.5v11M20 9v6M22 10v4M6.5 12h11"/></svg>
+    Entrenar
+  </button>
+  <button data-view="exercises">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    Ejercicios
+  </button>
+  <button data-view="routines">
+    <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+    Rutinas
+  </button>
+  <button data-view="progress">
+    <svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 14l4-5 3 3 5-7"/></svg>
+    Progreso
+  </button>
+</nav>
+
+<div class="sheet-backdrop" id="backdrop"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<div id="resttimer" hidden>
+  <span id="rtTime">1:30</span>
+  <span class="rt-label">descanso</span>
+  <button id="rtPlus" aria-label="Sumar 30 segundos">+30s</button>
+  <button id="rtSkip" aria-label="Saltear descanso">✕</button>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

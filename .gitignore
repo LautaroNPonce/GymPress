@@ -1,0 +1,22 @@
+# ---- basura del sistema ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- configuración local del editor ----
+.vscode/
+
+# ---- dependencias (por si algún día usás Node) ----
+node_modules/
+
+# ---- respaldos y descargas sueltas ----
+*.zip
+*.rar
+respaldo/
+respaldos/
+backup/
+exercises-dataset/
+exercises-dataset-main/
+
+# OJO: NO agregues data/ acá.
+# data/exercises.es.json es parte de la app: si no se sube, la app queda vacía online.
