@@ -1,5 +1,5 @@
 /* GymPress service worker — app shell en caché + medios vistos para uso offline */
-const VERSION = 'gympress-v15';
+const VERSION = 'gympress-v16';
 const SHELL = [
   './',
   './index.html',

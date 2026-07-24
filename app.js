@@ -41,11 +41,79 @@ const defaultState = () => ({
   active: null,      // {startedAt, routineName, entries:[{exId, sets:[{w,r,done}]}]}
   settings: { barWeight: 20, restSec: 90 },
 });
+/* ---------- saneado del estado ----------
+   TODO lo que entra (localStorage o un respaldo importado) se reconstruye campo por
+   campo con el tipo correcto. Un archivo manipulado no puede meter HTML en los pesos,
+   ni estructuras raras que rompan la app, ni tocar el prototipo del objeto. */
+function sanitizeState(raw) {
+  const st = defaultState();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return st;
+
+  const txt = (v, max = 80) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const num = v => {
+    if (v === '' || v === null || v === undefined) return '';
+    const n = parseFloat(String(v).replace(',', '.'));
+    return Number.isFinite(n) ? n : '';
+  };
+  const lista = v => (Array.isArray(v) ? v : []);
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
+  const sets = v => lista(v).slice(0, 60).map(x => {
+    const o = obj(x);
+    const set = { w: num(o.w), r: num(o.r) };
+    if (o.done === true) set.done = true;
+    return set;
+  });
+  const entries = v => lista(v).slice(0, 200).map(x => {
+    const o = obj(x);
+    return { exId: txt(o.exId, 24), sets: sets(o.sets), mode: o.mode === 'side' ? 'side' : 'total' };
+  }).filter(en => en.exId);
+
+  st.routines = lista(raw.routines).slice(0, 200).map(x => {
+    const o = obj(x);
+    return {
+      id: txt(o.id, 24) || uid(),
+      name: txt(o.name, 80),
+      items: lista(o.items).slice(0, 200).map(it => ({ exId: txt(obj(it).exId, 24) })).filter(it => it.exId),
+    };
+  });
+
+  st.logs = lista(raw.logs).slice(0, 5000).map(x => {
+    const o = obj(x);
+    return {
+      id: txt(o.id, 24) || uid(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : todayISO(),
+      routineName: txt(o.routineName, 80) || null,
+      entries: entries(o.entries),
+    };
+  });
+
+  const a = obj(raw.active);
+  if (a.entries) {
+    const t = Date.parse(a.startedAt);
+    st.active = {
+      startedAt: Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString(),
+      routineName: txt(a.routineName, 80) || null,
+      routineId: txt(a.routineId, 24) || null,
+      entries: entries(a.entries),
+    };
+  }
+
+  const cfg = obj(raw.settings);
+  const bw = num(cfg.barWeight);   /* num() acepta coma decimal, igual que el resto de la app */
+  const rs = num(cfg.restSec);
+  st.settings = {
+    barWeight: Number.isFinite(bw) && bw > 0 && bw <= 500 ? bw : 20,
+    restSec: Number.isFinite(rs) && rs >= 0 && rs <= 3600 ? Math.round(rs) : 90,
+  };
+  return st;
+}
+
 let state = load();
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) return Object.assign(defaultState(), JSON.parse(raw));
+    if (raw) return sanitizeState(JSON.parse(raw));
   } catch (e) { console.warn('estado corrupto, se reinicia', e); }
   return defaultState();
 }
@@ -640,7 +708,7 @@ function openExercise(exId, opts = {}) {
       <span class="tag">Principal: ${esc(tLabel(e.target))}</span>
       ${e.secondary_muscles?.length ? `<span class="tag">Secundarios: ${esc(e.secondary_muscles.map(tLabel).join(', '))}</span>` : ''}
     </div>
-    ${last ? `<div class="lastinfo">Última vez (${fmtDate(last.date)}): ${last.sets.map(s => `${s.w || 0}kg×${s.r}`).join(' · ')}</div>` : ''}
+    ${last ? `<div class="lastinfo">Última vez (${fmtDate(last.date)}): ${last.sets.map(s => `${esc(s.w || 0)}kg×${esc(s.r)}`).join(' · ')}</div>` : ''}
     <div class="gifbox">${imgTag(e.gif)}</div>
     <div class="row" style="gap:8px">
       <button class="btn primary grow" id="dAddWo">＋ Al entrenamiento</button>
@@ -779,7 +847,7 @@ function workoutExHTML(en, i) {
       <button class="btn small" data-swapbtn="${i}" title="Cambiar por otro">⇄</button>
       <button class="setrow-del del" data-rm="${i}" title="Quitar" aria-label="Quitar ejercicio">✕</button>
     </div>
-    ${last ? `<div class="lastinfo">Última vez: ${last.sets.map(s => `${s.w || 0}×${s.r}`).join(' · ')} (${fmtDate(last.date)}) — kg totales</div>` : ''}
+    ${last ? `<div class="lastinfo">Última vez: ${last.sets.map(s => `${esc(s.w || 0)}×${esc(s.r)}`).join(' · ')} (${fmtDate(last.date)}) — kg totales</div>` : ''}
     ${BARBELLS.includes(e.equipment) ? `
     <div class="row" style="margin-bottom:8px">
       <div class="muted small grow">Cargar peso como:</div>
@@ -1570,7 +1638,7 @@ function openProgressFor(exId) {
     ${[...sessions].reverse().map(s => `
       <div class="card"><div class="row">
         <div class="grow"><b>${esc(fmtDate(s.date))}</b>${record > 0 && maxW(s.sets) === record ? ' 🏆' : ''}
-        <div class="muted small">${s.sets.map(x => `${x.w || 0}×${x.r}`).join(' · ')}</div></div>
+        <div class="muted small">${s.sets.map(x => `${esc(x.w || 0)}×${esc(x.r)}`).join(' · ')}</div></div>
         <div class="muted small">máx ${maxW(s.sets)} kg</div>
       </div></div>`).join('')}
   `);
@@ -1605,11 +1673,11 @@ function openLog(logId) {
     <div style="height:10px"></div>
     ${l.entries.map(en => {
       const e = EXBYID.get(en.exId);
-      if (!e) return `<div class="card"><div class="muted small">Ejercicio no disponible · ${en.sets.map(s => `${s.w || 0}kg × ${s.r}`).join(' · ')}</div></div>`;
+      if (!e) return `<div class="card"><div class="muted small">Ejercicio no disponible · ${en.sets.map(s => `${esc(s.w || 0)}kg × ${esc(s.r)}`).join(' · ')}</div></div>`;
       return `<div class="card"><div class="row">
         ${imgTag(e.image)}
         <div class="grow"><div style="font-weight:700">${esc(exName(e))}</div>
-        <div class="muted small">${en.sets.map(s => `${s.w || 0}kg × ${s.r}`).join(' · ')}</div></div>
+        <div class="muted small">${en.sets.map(s => `${esc(s.w || 0)}kg × ${esc(s.r)}`).join(' · ')}</div></div>
       </div></div>`;
     }).join('')}
     <div class="row" style="margin-top:8px">
@@ -1778,10 +1846,12 @@ $('#fileImport').addEventListener('change', async ev => {
   const f = ev.target.files[0];
   if (!f) return;
   try {
+    if (f.size > 20 * 1024 * 1024) throw new Error('demasiado grande');
     const data = JSON.parse(await f.text());
-    if (!data.logs || !data.routines) throw new Error('formato');
+    /* un respaldo de verdad tiene estas dos listas; cualquier otra cosa se rechaza */
+    if (!Array.isArray(data.routines) || !Array.isArray(data.logs)) throw new Error('formato');
     if (!confirm('Esto reemplaza tus datos actuales por los del respaldo. ¿Continuar?')) return;
-    state = Object.assign(defaultState(), data);
+    state = sanitizeState(data);   /* nunca se confía en el archivo: se reconstruye entero */
     save(); render(currentView); toast('Respaldo importado');
   } catch { toast('El archivo no es un respaldo válido'); }
   ev.target.value = '';
