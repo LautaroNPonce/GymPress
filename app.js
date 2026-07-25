@@ -2,6 +2,11 @@
    Dataset: hasaneyldrm/exercises-dataset — media © Gym visual (https://gymvisual.com/) */
 'use strict';
 
+/* versión del CÓDIGO (tiene que coincidir con VERSION en sw.js): se muestra en
+   el menú ⋮ → Acerca de. Sirve para saber qué versión está corriendo un
+   dispositivo de verdad, sin adivinar */
+const APP_VERSION = 'gympress-v18';
+
 /* ============================== utilidades ============================== */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -1846,8 +1851,41 @@ function openMenu() {
         style="width:70px;background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 8px;text-align:center;font-weight:600">
       <button class="btn small" id="mBarOk">Guardar</button>
     </div>
+    <div class="section-title">Acerca de la app</div>
+    <div class="card">
+      <div class="muted small" id="mInfo">Cargando…</div>
+      <button class="btn small block" id="mUpd" style="margin-top:10px">🔄 Buscar actualización</button>
+    </div>
     <div class="attr" style="margin-top:18px">GymPress · Datos de ejercicios: hasaneyldrm/exercises-dataset · Media © Gym visual — gymvisual.com</div>
   `);
+  /* diagnóstico: versión corriendo, caché del service worker, modo e instalación.
+     Con esto se ve en el celular qué versión está activa de verdad. */
+  (async () => {
+    const el = $('#mInfo');
+    if (!el) return;
+    const lineas = [`Código: <b>${APP_VERSION}</b>`];
+    try {
+      const keys = await caches.keys();
+      if (keys.length) lineas.push(`Caché offline: <b>${keys.map(esc).join(', ')}</b>`);
+    } catch (e) {}
+    lineas.push(`Abierta como: <b>${enAppInstalada() ? 'app instalada' : 'pestaña del navegador'}</b>`);
+    lineas.push(`Instalación recordada: <b>${recordadaInstalada() ? 'sí' : 'no'}</b>`);
+    if (navigator.getInstalledRelatedApps) {
+      try {
+        const apps = await navigator.getInstalledRelatedApps();
+        lineas.push(`El navegador la ve instalada: <b>${apps.length ? 'sí' : 'no'}</b>`);
+      } catch (e) {}
+    }
+    el.innerHTML = lineas.join('<br>');
+  })();
+  $('#mUpd').addEventListener('click', async () => {
+    toast('Buscando actualización…');
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.update()));
+    } catch (e) {}
+    setTimeout(() => location.reload(), 900); /* recarga: si había versión nueva, entra ahora */
+  });
   $('#mExport').addEventListener('click', () => { exportBackup(); closeSheet(); });
   $('#mImport').addEventListener('click', () => { closeSheet(); $('#fileImport').click(); });
   $('#mRestOk').addEventListener('click', () => {
