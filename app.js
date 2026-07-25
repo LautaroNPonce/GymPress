@@ -10,6 +10,13 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
    quedaba fechado ¡al día siguiente!) */
 const localISO = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const todayISO = () => localISO(new Date());
+/* lunes de ESTA semana: "esta semana" es la semana calendario (lunes a domingo),
+   igual que la racha 🔥 — antes eran "los últimos 7 días" y no coincidían */
+const mondayISO = () => {
+  const d = new Date(todayISO() + 'T12:00:00');
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return localISO(d);
+};
 const fmtDate = iso => {
   const d = new Date(iso + 'T12:00:00');
   return d.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -18,6 +25,13 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const cap = s => (s || '').charAt(0).toUpperCase() + (s || '').slice(1);
 /* normaliza para buscar: minúsculas y sin tildes ("jalón" → "jalon") */
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/* lo que se tipea en un campo numérico: número válido o cadena vacía, NUNCA NaN
+   (tipear "," o una letra suelta guardaba NaN en el estado) */
+const numInput = (v, entero = false) => {
+  if (v === '' || v == null) return '';
+  const n = entero ? parseInt(v, 10) : parseFloat(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? n : '';
+};
 /* espera a que dejes de tipear antes de ejecutar (evita trabajo por cada tecla) */
 function debounce(fn, ms = 120) {
   let t;
@@ -354,6 +368,7 @@ const imgTag = (path, cls = '') =>
 
 async function loadData() {
   const res = await fetch('data/exercises.es.json');
+  if (!res.ok) throw new Error('HTTP ' + res.status);
   EX = await res.json();
   /* se precalcula todo lo que la búsqueda necesita, UNA sola vez,
      normalizado sin tildes, así "jalon" encuentra "jalón" */
@@ -435,7 +450,7 @@ function renderHome() {
   const enCurso = !!(a && a.entries.length);
   const logs = [...state.logs].sort((x, y) => y.date.localeCompare(x.date));
   const last = logs[0] || null;
-  const weekCut = localISO(new Date(Date.now() - 7 * 864e5));
+  const weekCut = mondayISO();
   const weekLogs = logs.filter(l => l.date >= weekCut);
   const weekVol = weekLogs.reduce((s, l) => s + l.entries.reduce((x, en) => x + volume(en.sets), 0), 0);
   const sug = homeSuggestion();
@@ -746,6 +761,10 @@ function prefillSets(exId, fallback = 3) {
 function addToWorkout(exId) {
   const a = ensureActive();
   if (a.entries.some(en => en.exId === exId)) { toast('Ya está en el entrenamiento'); return; }
+  /* el entrenamiento arranca de verdad con el PRIMER ejercicio: si quedó un
+     "entrenamiento vacío" abierto de antes, su hora de inicio vieja no vale
+     (si no, el reloj decía que llevabas entrenando desde ayer) */
+  if (!a.entries.length) a.startedAt = new Date().toISOString();
   a.entries.push({ exId, sets: prefillSets(exId), mode: 'total' });
   save();
   toast('Agregado al entrenamiento');
@@ -919,8 +938,8 @@ function bindWorkoutEx(en, i) {
     inp.addEventListener('input', () => {
       const [ii, si] = (inp.dataset.w || inp.dataset.r).split(':').map(Number);
       const set = state.active.entries[ii].sets[si];
-      if (inp.dataset.w != null) set.w = inp.value === '' ? '' : parseFloat(inp.value.replace(',', '.'));
-      else set.r = inp.value === '' ? '' : parseInt(inp.value, 10);
+      if (inp.dataset.w != null) set.w = numInput(inp.value);
+      else set.r = numInput(inp.value, true);
       save();
       if (inp.dataset.w != null) paintPlates(ii);
     });
@@ -1571,7 +1590,7 @@ function pickRoutineFor(exId) {
 function renderProgress() {
   const root = $('#view-progress');
   const logs = [...state.logs].sort((a, b) => b.date.localeCompare(a.date));
-  const weekCut = localISO(new Date(Date.now() - 7 * 864e5));
+  const weekCut = mondayISO();
   const weekLogs = logs.filter(l => l.date >= weekCut);
   const weekVol = weekLogs.reduce((a, l) => a + l.entries.reduce((x, en) => x + volume(en.sets), 0), 0);
 
@@ -1742,8 +1761,8 @@ function openLogEdit(logId, draft) {
   $$('#sheet [data-edw], #sheet [data-edr]').forEach(inp => inp.addEventListener('input', () => {
     const [i, si] = (inp.dataset.edw || inp.dataset.edr).split(':').map(Number);
     const s = draft.entries[i].sets[si];
-    if (inp.dataset.edw != null) s.w = inp.value === '' ? '' : parseFloat(inp.value.replace(',', '.'));
-    else s.r = inp.value === '' ? '' : parseInt(inp.value, 10);
+    if (inp.dataset.edw != null) s.w = numInput(inp.value);
+    else s.r = numInput(inp.value, true);
   }));
   $$('#sheet [data-eddel]').forEach(b => b.addEventListener('click', () => {
     const [i, si] = b.dataset.eddel.split(':').map(Number);
@@ -1858,16 +1877,32 @@ $('#fileImport').addEventListener('change', async ev => {
 });
 
 /* ============================== instalar como app ============================== */
+/* El botón sólo tiene sentido si la app NO está instalada. Tres defensas:
+   1. dentro de la app instalada (standalone) no se muestra NUNCA;
+   2. cuando el navegador avisa que se instaló, queda RECORDADO (clave aparte,
+      no toca gympress.v1) y el botón no vuelve a aparecer en visitas siguientes;
+   3. en Chrome/Android se verifica con getInstalledRelatedApps() (por si se
+      desinstaló: ahí el botón vuelve). En Safari de iPhone no existe forma de
+      saberlo desde el navegador, así que ahí el botón se muestra igual. */
+const INSTALL_KEY = 'gympress.instalada';
 let installEvt = null;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.userAgent.includes('Macintosh') && 'ontouchend' in document); /* iPad moderno se presenta como Mac */
+const enAppInstalada = () =>
+  (window.matchMedia ? window.matchMedia('(display-mode: standalone)').matches : false) || navigator.standalone === true;
+const recordadaInstalada = () => { try { return localStorage.getItem(INSTALL_KEY) === '1'; } catch (e) { return false; } };
+const marcarInstalada = si => { try { localStorage.setItem(INSTALL_KEY, si ? '1' : '0'); } catch (e) {} };
+const pintarBtnInstall = visible => { const b = $('#btnInstall'); if (b) b.hidden = !visible; };
+
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
   installEvt = e;
-  const b = $('#btnInstall');
-  if (b) b.hidden = false;
+  if (enAppInstalada() || recordadaInstalada()) return; /* ya la tiene: no molestar */
+  pintarBtnInstall(true);
 });
 window.addEventListener('appinstalled', () => {
-  const b = $('#btnInstall');
-  if (b) b.hidden = true;
+  marcarInstalada(true);
+  pintarBtnInstall(false);
   toast('¡App instalada! 🎉');
 });
 $('#btnInstall').addEventListener('click', async () => {
@@ -1875,18 +1910,27 @@ $('#btnInstall').addEventListener('click', async () => {
     installEvt.prompt();
     await installEvt.userChoice;
     installEvt = null;
-  } else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+  } else if (esIOS) {
     alert('Para instalar GymPress en tu iPhone:\n\n1. Tocá el botón Compartir de Safari (el cuadradito con la flecha ↑).\n2. Bajá y elegí "Agregar a pantalla de inicio".\n3. Tocá "Agregar".\n\nQueda con su ícono como cualquier app 🏋️');
   } else {
     alert('Abrí el menú del navegador (⋮) y elegí "Agregar a pantalla de inicio" o "Instalar app".\n\nOjo: el navegador solo ofrece instalar cuando el sitio corre con HTTPS (como en Vercel) o en localhost.');
   }
 });
-/* Safari de iPhone nunca dispara beforeinstallprompt: el botón se muestra
-   igual en iOS (si no está ya instalada) para que las instrucciones existan */
-(function iosInstallHint() {
-  const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const yaInstalada = (window.matchMedia ? window.matchMedia('(display-mode: standalone)').matches : false) || !!navigator.standalone;
-  if (esIOS && !yaInstalada) $('#btnInstall').hidden = false;
+(async function initInstall() {
+  if (enAppInstalada()) { marcarInstalada(true); return; } /* estás DENTRO de la app: botón jamás */
+  /* Chrome/Android puede confirmar la instalación (necesita related_applications
+     en el manifest). Si se desinstaló, esto limpia el recuerdo y el botón vuelve. */
+  if (navigator.getInstalledRelatedApps) {
+    try {
+      const apps = await navigator.getInstalledRelatedApps();
+      marcarInstalada(apps.length > 0);
+    } catch (e) { /* sin permiso o sin soporte: se usa lo recordado */ }
+  }
+  if (recordadaInstalada()) { pintarBtnInstall(false); return; }
+  /* Safari de iPhone nunca dispara beforeinstallprompt: el botón se muestra
+     igual en iOS para que las instrucciones existan. En el resto, si el aviso
+     del navegador llegó antes que esta verificación, ahora sí se muestra. */
+  if (esIOS || installEvt) pintarBtnInstall(true);
 })();
 
 /* ============================== init ============================== */
@@ -1895,7 +1939,7 @@ $('#btnInstall').addEventListener('click', async () => {
     await loadData();
   } catch (e) {
     document.body.insertAdjacentHTML('afterbegin',
-      `<div class="card" style="margin:14px;border-color:var(--accent)">No pude cargar <b>exercises.es.json</b>. Abrila con Live Server (no con doble click al archivo) y verificá que exista data/exercises.es.json.</div>`);
+      `<div class="card" style="margin:14px;border-color:var(--accent)">No pude cargar los datos de ejercicios. Si estás sin conexión, probá de nuevo con internet (después queda guardado para usar offline). Si estás desarrollando, abrí la app con Live Server y verificá que exista <b>data/exercises.es.json</b>.</div>`);
     return;
   }
   /* migración: entrenamientos empezados antes del vínculo con rutinas

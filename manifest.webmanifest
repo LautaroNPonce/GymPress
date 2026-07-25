@@ -9,6 +9,10 @@
   "background_color": "#101214",
   "theme_color": "#101214",
   "lang": "es",
+  "related_applications": [
+    { "platform": "webapp", "url": "https://gympress.vercel.app/manifest.webmanifest" }
+  ],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "icon-192.png",
