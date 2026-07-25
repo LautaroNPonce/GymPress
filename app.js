@@ -5,7 +5,7 @@
 /* versión del CÓDIGO (tiene que coincidir con VERSION en sw.js): se muestra en
    el menú ⋮ → Acerca de. Sirve para saber qué versión está corriendo un
    dispositivo de verdad, sin adivinar */
-const APP_VERSION = 'gympress-v18';
+const APP_VERSION = 'gympress-v19';
 
 /* ============================== utilidades ============================== */
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1928,8 +1928,11 @@ const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
   (navigator.userAgent.includes('Macintosh') && 'ontouchend' in document); /* iPad moderno se presenta como Mac */
 const enAppInstalada = () =>
   (window.matchMedia ? window.matchMedia('(display-mode: standalone)').matches : false) || navigator.standalone === true;
-const recordadaInstalada = () => { try { return localStorage.getItem(INSTALL_KEY) === '1'; } catch (e) { return false; } };
+/* '1' = detectada automáticamente · '2' = el usuario dijo "ya la tengo" (manda sobre todo) */
+const recordadaInstalada = () => { try { return +localStorage.getItem(INSTALL_KEY) >= 1; } catch (e) { return false; } };
+const instaladaManual = () => { try { return localStorage.getItem(INSTALL_KEY) === '2'; } catch (e) { return false; } };
 const marcarInstalada = si => { try { localStorage.setItem(INSTALL_KEY, si ? '1' : '0'); } catch (e) {} };
+const marcarInstaladaManual = () => { try { localStorage.setItem(INSTALL_KEY, '2'); } catch (e) {} };
 const pintarBtnInstall = visible => { const b = $('#btnInstall'); if (b) b.hidden = !visible; };
 
 window.addEventListener('beforeinstallprompt', e => {
@@ -1944,24 +1947,44 @@ window.addEventListener('appinstalled', () => {
   toast('¡App instalada! 🎉');
 });
 $('#btnInstall').addEventListener('click', async () => {
-  if (installEvt) {
+  if (installEvt) { /* el navegador ofrece el cartel nativo: es el mejor camino */
     installEvt.prompt();
     await installEvt.userChoice;
     installEvt = null;
-  } else if (esIOS) {
-    alert('Para instalar GymPress en tu iPhone:\n\n1. Tocá el botón Compartir de Safari (el cuadradito con la flecha ↑).\n2. Bajá y elegí "Agregar a pantalla de inicio".\n3. Tocá "Agregar".\n\nQueda con su ícono como cualquier app 🏋️');
-  } else {
-    alert('Abrí el menú del navegador (⋮) y elegí "Agregar a pantalla de inicio" o "Instalar app".\n\nOjo: el navegador solo ofrece instalar cuando el sitio corre con HTTPS (como en Vercel) o en localhost.');
+    return;
   }
+  /* sin cartel nativo: instrucciones + salida manual definitiva */
+  const pasos = esIOS
+    ? `<ol class="steps">
+        <li>Tocá el botón <b>Compartir</b> de Safari (el cuadradito con la flecha ↑).</li>
+        <li>Bajá y elegí <b>«Agregar a pantalla de inicio»</b>.</li>
+        <li>Tocá <b>«Agregar»</b>. Queda con su ícono como cualquier app 🏋️</li>
+      </ol>`
+    : `<div class="muted small" style="margin:6px 0 2px">Abrí el menú del navegador (⋮) y elegí <b>«Agregar a pantalla de inicio»</b> o <b>«Instalar app»</b>.<br><br>Ojo: el navegador solo ofrece instalar cuando el sitio corre con HTTPS (como en Vercel) o en localhost.</div>`;
+  openSheet(`
+    <h2>Instalar GymPress</h2>
+    ${pasos}
+    <button class="btn primary block" id="instOk" style="margin-top:10px">Entendido</button>
+    <div style="height:8px"></div>
+    <button class="btn ghost block" id="instYa">✓ Ya la tengo instalada — no mostrar más</button>`);
+  $('#instOk').addEventListener('click', () => closeSheet());
+  $('#instYa').addEventListener('click', () => {
+    marcarInstaladaManual();
+    pintarBtnInstall(false);
+    closeSheet();
+    toast('Listo: no te lo muestro más en este navegador');
+  });
 });
 (async function initInstall() {
   if (enAppInstalada()) { marcarInstalada(true); return; } /* estás DENTRO de la app: botón jamás */
   /* Chrome/Android puede confirmar la instalación (necesita related_applications
-     en el manifest). Si se desinstaló, esto limpia el recuerdo y el botón vuelve. */
+     en el manifest). Si se desinstaló, esto limpia el recuerdo y el botón vuelve.
+     EXCEPCIÓN: si vos dijiste "ya la tengo", tu palabra manda sobre el detector. */
   if (navigator.getInstalledRelatedApps) {
     try {
       const apps = await navigator.getInstalledRelatedApps();
-      marcarInstalada(apps.length > 0);
+      if (apps.length) marcarInstalada(true);
+      else if (!instaladaManual()) marcarInstalada(false);
     } catch (e) { /* sin permiso o sin soporte: se usa lo recordado */ }
   }
   if (recordadaInstalada()) { pintarBtnInstall(false); return; }

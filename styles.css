@@ -36,6 +36,12 @@ button { font: inherit; color: inherit; }
 input, select { font: inherit; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--plate15); outline-offset: 2px; }
+/* lo que tiene el atributo hidden NO SE DIBUJA, gane a quien gane.
+   Sin esto, cualquier clase con display (como .btn con inline-flex) pisa el
+   display:none que el navegador le da a [hidden] — así el botón "Instalar app"
+   se dibujaba SIEMPRE aunque el JS lo ocultara bien. El parche viejo
+   #resttimer[hidden] era este mismo bug, arreglado solo para el temporizador. */
+[hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
@@ -271,7 +277,6 @@ select.filter {
   border-radius: 999px; padding: 8px 10px 8px 16px;
   box-shadow: 0 6px 24px rgba(0,0,0,.45);
 }
-#resttimer[hidden] { display: none; }
 #rtTime {
   font-family: 'Barlow Condensed', sans-serif; font-size: 24px; font-weight: 700;
   min-width: 52px; text-align: center; font-variant-numeric: tabular-nums;
